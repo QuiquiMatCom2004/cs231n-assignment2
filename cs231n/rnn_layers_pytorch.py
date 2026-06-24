@@ -43,9 +43,9 @@ def rnn_step_forward(x, prev_h, Wx, Wh, b):
     ##############################################################################
     # TODO: Implement a single forward step for the vanilla RNN.                 #
     ##############################################################################
-    #
+    next_h = torch.tanh(x @ Wx + prev_h @ Wh + b)
     ##############################################################################
-    #                               FIN DE TU CÓDIGO #
+    #                               END OF YOUR CODE                             #
     ##############################################################################
     return next_h
 
@@ -70,12 +70,17 @@ def rnn_forward(x, h0, Wx, Wh, b):
     h = None
     ##############################################################################
     # TODO: Implement forward pass for a vanilla RNN running on a sequence of    #
-    # datos de entrada. Deberías usar la función rnn_step_forward que definiste #
-    # arriba. Puede utilizar un bucle for para ayudar a calcular el pase hacia adelante.            #
+    # input data.                                                                 #
     ##############################################################################
-    #
+    N, T, D = x.shape
+    H = h0.shape[1]
+    h = torch.zeros(N, T, H, dtype=x.dtype, device=x.device)
+    prev_h = h0
+    for t in range(T):
+        prev_h = rnn_step_forward(x[:, t, :], prev_h, Wx, Wh, b)
+        h[:, t, :] = prev_h
     ##############################################################################
-    #                               FIN DE TU CÓDIGO #
+    #                               END OF YOUR CODE                             #
     ##############################################################################
     return h
 
@@ -98,12 +103,10 @@ def word_embedding_forward(x, W):
     out = None
     ##############################################################################
     # TODO: Implement the forward pass for word embeddings.                      #
-    #                                                                            #
-    # SUGERENCIA: Esto se puede hacer en una línea usando la indexación de matrices de Pytorch.         #
     ##############################################################################
-    #
+    out = W[x]
     ##############################################################################
-    #                               FIN DE TU CÓDIGO #
+    #                               END OF YOUR CODE                             #
     ##############################################################################
     return out
 
@@ -131,11 +134,17 @@ def lstm_step_forward(x, prev_h, prev_c, Wx, Wh, b):
     next_h, next_c = None, None
     #############################################################################
     # TODO: Implement the forward pass for a single timestep of an LSTM.        #
-    # Es posible que desee utilizar la implementación sigmoidea numéricamente estable anterior.  #
     #############################################################################
-    # 
+    H = prev_h.shape[1]
+    gates = x @ Wx + prev_h @ Wh + b   # (N, 4H)
+    i = torch.sigmoid(gates[:, :H])
+    f = torch.sigmoid(gates[:, H:2*H])
+    o = torch.sigmoid(gates[:, 2*H:3*H])
+    g = torch.tanh(gates[:, 3*H:])
+    next_c = f * prev_c + i * g
+    next_h = o * torch.tanh(next_c)
     ##############################################################################
-    #                               FIN DE TU CÓDIGO #
+    #                               END OF YOUR CODE                             #
     ##############################################################################
 
     return next_h, next_c
@@ -165,11 +174,17 @@ def lstm_forward(x, h0, Wx, Wh, b):
     h = None
     #############################################################################
     # TODO: Implement the forward pass for an LSTM over an entire timeseries.   #
-    # Debes utilizar la función lstm_step_forward que acabas de definir.      #
     #############################################################################
-    # 
+    N, T, D = x.shape
+    H = h0.shape[1]
+    h = torch.zeros(N, T, H, dtype=x.dtype, device=x.device)
+    prev_h = h0
+    prev_c = torch.zeros_like(h0)
+    for t in range(T):
+        prev_h, prev_c = lstm_step_forward(x[:, t, :], prev_h, prev_c, Wx, Wh, b)
+        h[:, t, :] = prev_h
     ##############################################################################
-    #                               FIN DE TU CÓDIGO #
+    #                               END OF YOUR CODE                             #
     ##############################################################################
 
     return h
