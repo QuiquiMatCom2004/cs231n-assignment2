@@ -120,27 +120,26 @@ class CaptioningRNN:
         loss = 0.0
         ############################################################################
         # TODO: Implement the forward pass for the CaptioningRNN.                  #
-        # En el pase hacia adelante deberás hacer lo siguiente: #
-        # (1) Utilice una transformación afín para calcular el estado oculto inicial
-        #     de las características de la imagen. Esto debería producir una matriz de forma (N, H)#
-        # (2) Utilice una capa de incrustación de palabras para transformar las palabras en captions_in #
-        #     desde índices hasta vectores, dando una matriz de forma (N, T, W).         #
-        # (3) Utilice un RNN básico o un LSTM (según self.cell_type) para #
-        #     procesar la secuencia de vectores de palabras de entrada y producir un estado oculto #
-        #     vectores para todos los pasos de tiempo, produciendo una matriz de formas (N, T, H).    #
-        # (4) Utilice una transformación afín (temporal) para calcular puntuaciones sobre el #
-        #     vocabulario en cada paso usando los estados ocultos, dando un #
-        #     conjunto de formas (N, T, V).                                            #
-        # (5) Utilice softmax (temporal) para calcular la pérdida utilizando captions_out, ignorando #
-        #     los puntos donde la palabra de salida es <NULL> usando la máscara de arriba.     #
-        #                                                                          #
-        # ¡No te preocupes por regularizar los pesos o sus gradientes!          #
-        #                                                                          #
-        # Tampoco es necesario implementar el pase hacia atrás.                      #
         ############################################################################
-        # 
+        # (1) Initial hidden state from image features: (N, H)
+        h0 = affine_forward(features, W_proj, b_proj)
+
+        # (2) Word embeddings for input captions: (N, T, W)
+        word_vecs = word_embedding_forward(captions_in, W_embed)
+
+        # (3) Run RNN or LSTM over the sequence: (N, T, H)
+        if self.cell_type == 'rnn':
+            h = rnn_forward(word_vecs, h0, Wx, Wh, b)
+        else:
+            h = lstm_forward(word_vecs, h0, Wx, Wh, b)
+
+        # (4) Temporal affine → vocab scores: (N, T, V)
+        scores = temporal_affine_forward(h, W_vocab, b_vocab)
+
+        # (5) Temporal softmax loss (ignoring <NULL> positions)
+        loss = temporal_softmax_loss(scores, captions_out, mask)
         ############################################################################
-        #                             FIN DE TU CÓDIGO #
+        #                             END OF YOUR CODE                             #
         ############################################################################
 
         return loss
@@ -179,31 +178,32 @@ class CaptioningRNN:
         W_vocab, b_vocab = self.params["W_vocab"], self.params["b_vocab"]
 
         ###########################################################################
-        # TODO: Implement test-time sampling for the model. You will need to      #
-        # inicialice el estado oculto del RNN aplicando el afín aprendido #
-        # transformar a las características de la imagen de entrada. La primera palabra que le das a #
-        # el RNN debe ser el token <START>; su valor se almacena en el #
-        # variable self._start. En cada paso deberás hacer lo siguiente: #
-        # (1) Incrustar la palabra anterior utilizando las incrustaciones de palabras aprendidas #
-        # (2) Realice un paso RNN utilizando el estado oculto anterior y el # incrustado
-        #     palabra actual para obtener el siguiente estado oculto.                          #
-        # (3) Aplique la transformación afín aprendida al siguiente estado oculto a #
-        #     obtener puntuaciones para todas las palabras del vocabulario #
-        # (4) Seleccione la palabra con mayor puntuación como siguiente palabra, escribiéndola #
-        #     (la palabra índice) al espacio apropiado en la variable de títulos #
-        #                                                                         #
-        # Para simplificar, no es necesario dejar de generar después de un token <END> #
-        # Se muestra, pero puedes hacerlo si lo deseas.                                 #
-        #                                                                         #
-        # SUGERENCIA: No podrá utilizar rnn_forward o lstm_forward #
-        # funciones; deberás llamar a rnn_step_forward o lstm_step_forward en #
-        # un bucle.                                                                 #
-        #                                                                         #
-        # NOTE: we are still working over minibatches in this function. Also if   #
-        # Si está utilizando un LSTM, inicialice el estado de la primera celda en ceros.        #
+        # TODO: Implement test-time sampling for the model.                        #
         ###########################################################################
-        # 
-        ############################################################################
-        #                             FIN DE TU CÓDIGO #
-        ############################################################################
+        # Initial hidden state from image features
+        h = affine_forward(features, W_proj, b_proj)   # (N, H)
+        c = torch.zeros_like(h)                         # cell state for LSTM
+
+        # Start with <START> token for every sequence in the batch
+        word = self._start * torch.ones(N, dtype=torch.long)
+
+        for t in range(max_length):
+            # (1) Embed current word: (N, W)
+            word_vec = word_embedding_forward(word.unsqueeze(1), W_embed).squeeze(1)
+
+            # (2) RNN/LSTM step
+            if self.cell_type == 'rnn':
+                h = rnn_step_forward(word_vec, h, Wx, Wh, b)
+            else:
+                h, c = lstm_step_forward(word_vec, h, c, Wx, Wh, b)
+
+            # (3) Scores over vocabulary: (N, V)
+            scores = affine_forward(h, W_vocab, b_vocab)
+
+            # (4) Greedy decoding: pick highest-scoring word
+            word = scores.argmax(dim=1)
+            captions[:, t] = word
+        ###########################################################################
+        #                             END OF YOUR CODE                            #
+        ###########################################################################
         return captions
