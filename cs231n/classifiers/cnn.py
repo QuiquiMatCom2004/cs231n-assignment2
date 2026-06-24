@@ -48,22 +48,20 @@ class ThreeLayerConvNet(object):
 
         ############################################################################
         # TODO: Initialize weights and biases for the three-layer convolutional    #
-        # red. Los pesos deben inicializarse desde un gaussiano centrado en 0,0 #
-        # con desviación estándar igual a peso_escala; los sesgos deben ser #
-        # inicializado a cero. Todos los pesos y sesgos deben almacenarse en el #
-        #  diccionario self.params. Almacenar pesos y sesgos para el convolucional #
-        # capa usando las teclas 'W1' y 'b1'; use las teclas 'W2' y 'b2' para #
-        # pesos y sesgos de la capa afín oculta y claves 'W3' y 'b3' #
-        # para los pesos y sesgos de la capa afín de salida.                   #
-        #                                                                          #
-        # IMPORTANTE: Para esta tarea, puedes asumir que el relleno #
-        # y el paso de la primera capa convolucional se eligen de modo que #
-        # **el ancho y el alto de la entrada se conservan**. Echa un vistazo a #
-        # el inicio de la función loss() para ver cómo sucede eso.                #
+        # network.                                                                  #
         ############################################################################
-        # 
+        C, H, W = input_dim
+        # conv layer: (num_filters, C, filter_size, filter_size)
+        self.params['W1'] = np.random.randn(num_filters, C, filter_size, filter_size) * weight_scale
+        self.params['b1'] = np.zeros(num_filters)
+        # after conv (spatial preserved) + 2x2 max pool (halved): num_filters * H//2 * W//2
+        pool_out = num_filters * (H // 2) * (W // 2)
+        self.params['W2'] = np.random.randn(pool_out, hidden_dim) * weight_scale
+        self.params['b2'] = np.zeros(hidden_dim)
+        self.params['W3'] = np.random.randn(hidden_dim, num_classes) * weight_scale
+        self.params['b3'] = np.zeros(num_classes)
         ############################################################################
-        #                             FIN DE TU CÓDIGO #
+        #                             END OF YOUR CODE                             #
         ############################################################################
 
         for k, v in self.params.items():
@@ -89,16 +87,17 @@ class ThreeLayerConvNet(object):
 
         scores = None
         ############################################################################
-        # TODO: Implement the forward pass for the three-layer convolutional net,  #
-        # calcular las puntuaciones de clase para X y almacenarlas en las puntuaciones #
-        # variable.                                                                #
-        #                                                                          #
-        # Recuerda que puedes usar las funciones definidas en cs231n/fast_layers.py y #
-        # cs231n/layer_utils.py en su implementación (ya importado).         #
+        # TODO: Implement the forward pass for the three-layer convolutional net.  #
+        # Architecture: conv-relu-pool → affine-relu → affine → softmax           #
         ############################################################################
-        # 
+        # conv - relu - 2x2 max pool
+        out1, cache1 = conv_relu_pool_forward(X, W1, b1, conv_param, pool_param)
+        # affine - relu
+        out2, cache2 = affine_relu_forward(out1, W2, b2)
+        # final affine
+        scores, cache3 = affine_forward(out2, W3, b3)
         ############################################################################
-        #                             FIN DE TU CÓDIGO #
+        #                             END OF YOUR CODE                             #
         ############################################################################
 
         if y is None:
@@ -106,18 +105,25 @@ class ThreeLayerConvNet(object):
 
         loss, grads = 0, {}
         ############################################################################
-        # TODO: Implement the backward pass for the three-layer convolutional net, #
-        # almacenar la pérdida y los gradientes en las variables de pérdida y graduación. Calcular #
-        # pérdida de datos usando softmax y asegúrese de que grads[k] mantenga los gradientes #
-        # para self.params[k]. ¡No olvides agregar la regularización L2!               #
-        #                                                                          #
-        # NOTE: To ensure that your implementation matches ours and you pass the   #
-        # pruebas automatizadas, asegúrese de que su regularización L2 incluya un factor #
-        # de 0,5 para simplificar la expresión del gradiente.                      #
+        # TODO: Implement the backward pass for the three-layer convolutional net. #
         ############################################################################
-        # 
+        loss, dscores = softmax_loss(scores, y)
+        loss += 0.5 * self.reg * (
+            np.sum(W1**2) + np.sum(W2**2) + np.sum(W3**2)
+        )
+
+        dout2, dw3, db3 = affine_backward(dscores, cache3)
+        dout1, dw2, db2 = affine_relu_backward(dout2, cache2)
+        dx,    dw1, db1 = conv_relu_pool_backward(dout1, cache1)
+
+        grads['W1'] = dw1 + self.reg * W1
+        grads['b1'] = db1
+        grads['W2'] = dw2 + self.reg * W2
+        grads['b2'] = db2
+        grads['W3'] = dw3 + self.reg * W3
+        grads['b3'] = db3
         ############################################################################
-        #                             FIN DE TU CÓDIGO #
+        #                             END OF YOUR CODE                             #
         ############################################################################
 
         return loss, grads

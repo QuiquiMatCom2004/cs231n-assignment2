@@ -72,9 +72,15 @@ class FullyConnectedNet(object):
         # beta2, etc. Los parámetros de escala deben inicializarse a unos y cambiar #
         # Los parámetros deben inicializarse a ceros.                               #
         ############################################################################
-        # 
+        dims = [input_dim] + hidden_dims + [num_classes]
+        for i in range(self.num_layers):
+            self.params[f'W{i+1}'] = np.random.randn(dims[i], dims[i+1]) * weight_scale
+            self.params[f'b{i+1}'] = np.zeros(dims[i+1])
+            if normalization in ('batchnorm', 'layernorm') and i < self.num_layers - 1:
+                self.params[f'gamma{i+1}'] = np.ones(dims[i+1])
+                self.params[f'beta{i+1}']  = np.zeros(dims[i+1])
         ############################################################################
-        #                             FIN DE TU CÓDIGO #
+        #                             END OF YOUR CODE                             #
         ############################################################################
 
         # Cuando usamos dropout necesitamos pasar un diccionario dropout_param a cada uno
@@ -131,20 +137,41 @@ class FullyConnectedNet(object):
                 bn_param["mode"] = mode
         scores = None
         ############################################################################
-        # TODO: Implement the forward pass for the fully connected net, computing  #
-        # las puntuaciones de la clase para X y almacenarlas en la variable puntuaciones.          #
-        #                                                                          #
-        # Cuando utilices la deserción, deberás pasar self.dropout_param a cada #
-        # pase hacia adelante de abandono.                                                    #
-        #                                                                          #
-        # Cuando utilice la normalización por lotes, deberá pasar self.bn_params[0] a #
-        # el pase directo para la primera capa de normalización de lotes, pase #
-        # self.bn_params[1] al paso directo para la normalización del segundo lote #
-        # capa, etc.
+        # TODO: Implement the forward pass for the fully connected net.            #
         ############################################################################
-        # 
+        caches = []
+        out = X
+
+        for i in range(self.num_layers - 1):
+            W = self.params[f'W{i+1}']
+            b = self.params[f'b{i+1}']
+
+            out, fc_cache = affine_forward(out, W, b)
+
+            bn_cache = None
+            if self.normalization == 'batchnorm':
+                gamma = self.params[f'gamma{i+1}']
+                beta  = self.params[f'beta{i+1}']
+                out, bn_cache = batchnorm_forward(out, gamma, beta, self.bn_params[i])
+            elif self.normalization == 'layernorm':
+                gamma = self.params[f'gamma{i+1}']
+                beta  = self.params[f'beta{i+1}']
+                out, bn_cache = layernorm_forward(out, gamma, beta, self.bn_params[i])
+
+            out, relu_cache = relu_forward(out)
+
+            drop_cache = None
+            if self.use_dropout:
+                out, drop_cache = dropout_forward(out, self.dropout_param)
+
+            caches.append((fc_cache, bn_cache, relu_cache, drop_cache))
+
+        W = self.params[f'W{self.num_layers}']
+        b = self.params[f'b{self.num_layers}']
+        scores, last_cache = affine_forward(out, W, b)
+        caches.append((last_cache, None, None, None))
         ############################################################################
-        #                             FIN DE TU CÓDIGO #
+        #                             END OF YOUR CODE                             #
         ############################################################################
 
         # Si el modo de prueba regresa antes.
@@ -153,21 +180,40 @@ class FullyConnectedNet(object):
 
         loss, grads = 0.0, {}
         ############################################################################
-        # TODO: Implement the backward pass for the fully connected net. Store the #
-        # pérdida en la variable de pérdida y gradientes en el diccionario de graduados. Calcular #
-        # pérdida de datos usando softmax y asegúrese de que grads[k] mantenga los gradientes #
-        # para self.params[k]. ¡No olvides agregar la regularización L2!               #
-        #                                                                          #
-        # Cuando se utiliza la normalización por lotes/capas, no es necesario regularizar el #
-        # parámetros de escala y desplazamiento.                                              #
-        #                                                                          #
-        # NOTE: To ensure that your implementation matches ours and you pass the   #
-        # pruebas automatizadas, asegúrese de que su regularización L2 incluya un factor #
-        # de 0,5 para simplificar la expresión del gradiente.                      #
+        # TODO: Implement the backward pass for the fully connected net.           #
         ############################################################################
-        # 
+        loss, dout = softmax_loss(scores, y)
+
+        for i in range(self.num_layers):
+            loss += 0.5 * self.reg * np.sum(self.params[f'W{i+1}'] ** 2)
+
+        fc_cache, _, _, _ = caches[self.num_layers - 1]
+        dout, dw, db = affine_backward(dout, fc_cache)
+        grads[f'W{self.num_layers}'] = dw + self.reg * self.params[f'W{self.num_layers}']
+        grads[f'b{self.num_layers}'] = db
+
+        for i in range(self.num_layers - 2, -1, -1):
+            fc_cache, bn_cache, relu_cache, drop_cache = caches[i]
+
+            if self.use_dropout:
+                dout = dropout_backward(dout, drop_cache)
+
+            dout = relu_backward(dout, relu_cache)
+
+            if self.normalization == 'batchnorm':
+                dout, dgamma, dbeta = batchnorm_backward(dout, bn_cache)
+                grads[f'gamma{i+1}'] = dgamma
+                grads[f'beta{i+1}']  = dbeta
+            elif self.normalization == 'layernorm':
+                dout, dgamma, dbeta = layernorm_backward(dout, bn_cache)
+                grads[f'gamma{i+1}'] = dgamma
+                grads[f'beta{i+1}']  = dbeta
+
+            dout, dw, db = affine_backward(dout, fc_cache)
+            grads[f'W{i+1}'] = dw + self.reg * self.params[f'W{i+1}']
+            grads[f'b{i+1}'] = db
         ############################################################################
-        #                             FIN DE TU CÓDIGO #
+        #                             END OF YOUR CODE                             #
         ############################################################################
 
         return loss, grads

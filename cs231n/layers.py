@@ -23,9 +23,10 @@ def affine_forward(x, w, b):
     ###########################################################################
     # TODO: Copy over your solution from Assignment 1.                        #
     ###########################################################################
-    # 
+    x_flat = x.reshape(x.shape[0], -1)
+    out = x_flat @ w + b
     ###########################################################################
-    #                             FIN DE TU CÓDIGO #
+    #                             END OF YOUR CODE                            #
     ###########################################################################
     cache = (x, w, b)
     return out, cache
@@ -51,9 +52,12 @@ def affine_backward(dout, cache):
     ###########################################################################
     # TODO: Copy over your solution from Assignment 1.                        #
     ###########################################################################
-    # 
+    x_flat = x.reshape(x.shape[0], -1)
+    dx = (dout @ w.T).reshape(x.shape)
+    dw = x_flat.T @ dout
+    db = dout.sum(axis=0)
     ###########################################################################
-    #                             FIN DE TU CÓDIGO #
+    #                             END OF YOUR CODE                            #
     ###########################################################################
     return dx, dw, db
 
@@ -72,9 +76,9 @@ def relu_forward(x):
     ###########################################################################
     # TODO: Copy over your solution from Assignment 1.                        #
     ###########################################################################
-    # 
+    out = np.maximum(0, x)
     ###########################################################################
-    #                             FIN DE TU CÓDIGO #
+    #                             END OF YOUR CODE                            #
     ###########################################################################
     cache = x
     return out, cache
@@ -94,9 +98,9 @@ def relu_backward(dout, cache):
     ###########################################################################
     # TODO: Copy over your solution from Assignment 1.                        #
     ###########################################################################
-    # 
+    dx = dout * (x > 0)
     ###########################################################################
-    #                             FIN DE TU CÓDIGO #
+    #                             END OF YOUR CODE                            #
     ###########################################################################
     return dx
 
@@ -119,9 +123,16 @@ def softmax_loss(x, y):
     ###########################################################################
     # TODO: Copy over your solution from Assignment 1.                        #
     ###########################################################################
-    # 
+    N = x.shape[0]
+    shifted = x - x.max(axis=1, keepdims=True)
+    exp = np.exp(shifted)
+    probs = exp / exp.sum(axis=1, keepdims=True)
+    loss = -np.log(probs[np.arange(N), y]).mean()
+    dx = probs.copy()
+    dx[np.arange(N), y] -= 1
+    dx /= N
     ###########################################################################
-    #                             FIN DE TU CÓDIGO #
+    #                             END OF YOUR CODE                            #
     ###########################################################################
     return loss, dx
 
@@ -175,44 +186,31 @@ def batchnorm_forward(x, gamma, beta, bn_param):
     if mode == "train":
         #######################################################################
         # TODO: Implement the training-time forward pass for batch norm.      #
-        # Utilice estadísticas de minibatch para calcular la media y la varianza, utilice #
-        # estas estadísticas para normalizar los datos entrantes y escalar y #
-        # cambie los datos normalizados usando gamma y beta.                     #
-        #                                                                     #
-        # Debes almacenar la salida en la variable out. Cualquier intermediario #
-        # que necesita para el paso hacia atrás debe almacenarse en el caché #
-        # variable.                                                           #
-        #                                                                     #
-        # También debe utilizar la media y la varianza de la muestra calculadas juntas.
-        # con la variable de impulso para actualizar la media móvil y el número de carrera
-        # varianza, almacenando su resultado en running_mean y running_var #
-        # variables.                                                          #
-        #                                                                     #
-        # Tenga en cuenta que, aunque debería realizar un seguimiento del número de ejecución
-        # variación, debe normalizar los datos según el estándar #
-        # ¡desviación (raíz cuadrada de la varianza) en su lugar!                        #
-        # Haciendo referencia al artículo original (https://arxiv.org/abs/1502.03167) #
-        # podría resultar útil.                                          #
         #######################################################################
-        pass
+        mu  = x.mean(axis=0)
+        var = x.var(axis=0)
+        x_hat = (x - mu) / np.sqrt(var + eps)
+        out = gamma * x_hat + beta
+        running_mean = momentum * running_mean + (1 - momentum) * mu
+        running_var  = momentum * running_var  + (1 - momentum) * var
+        cache = (x, x_hat, mu, var, gamma, beta, eps)
         #######################################################################
-        #                           FIN DE TU CÓDIGO #
+        #                           END OF YOUR CODE                          #
         #######################################################################
     elif mode == "test":
         #######################################################################
         # TODO: Implement the test-time forward pass for batch normalization. #
-        # Utilice la media móvil y la varianza para normalizar los datos entrantes, #
-        # luego escale y cambie los datos normalizados usando gamma y beta.      #
-        # Guarde el resultado en la variable de salida.                               #
         #######################################################################
-        pass
+        x_hat = (x - running_mean) / np.sqrt(running_var + eps)
+        out = gamma * x_hat + beta
+        cache = (x, x_hat, None, running_var, gamma, beta, eps)
         #######################################################################
-        #                          FIN DE TU CÓDIGO #
+        #                          END OF YOUR CODE                           #
         #######################################################################
     else:
         raise ValueError('Invalid forward batchnorm mode "%s"' % mode)
 
-    # Almacene los medios de ejecución actualizados nuevamente en bn_param
+    # Store the updated running means back into bn_param
     bn_param["running_mean"] = running_mean
     bn_param["running_var"] = running_var
 
@@ -237,16 +235,19 @@ def batchnorm_backward(dout, cache):
     """
     dx, dgamma, dbeta = None, None, None
     ###########################################################################
-    # TODO: Implement the backward pass for batch normalization. Store the    #
-    # da como resultado las variables dx, dgamma y dbeta.                         #
-    # Haciendo referencia al artículo original (https://arxiv.org/abs/1502.03167) #
-    # podría resultar útil.                                              #
+    # TODO: Implement the backward pass for batch normalization.              #
     ###########################################################################
-    # 
+    x, x_hat, mu, var, gamma, beta, eps = cache
+    N = x.shape[0]
+    dbeta  = dout.sum(axis=0)
+    dgamma = (dout * x_hat).sum(axis=0)
+    dx_hat = dout * gamma
+    dvar   = (dx_hat * (x - mu) * -0.5 * (var + eps)**-1.5).sum(axis=0)
+    dmu    = (-dx_hat / np.sqrt(var + eps)).sum(axis=0) + dvar * (-2 * (x - mu)).mean(axis=0)
+    dx     = dx_hat / np.sqrt(var + eps) + dvar * 2 * (x - mu) / N + dmu / N
     ###########################################################################
-    #                             FIN DE TU CÓDIGO #
+    #                             END OF YOUR CODE                            #
     ###########################################################################
-
     return dx, dgamma, dbeta
 
 
@@ -265,18 +266,18 @@ def batchnorm_backward_alt(dout, cache):
     """
     dx, dgamma, dbeta = None, None, None
     ###########################################################################
-    # TODO: Implement the backward pass for batch normalization. Store the    #
-    # da como resultado las variables dx, dgamma y dbeta.                         #
-    #                                                                         #
-    # Después de calcular el gradiente con respecto a las entradas centradas, #
-    # debería poder calcular gradientes con respecto a las entradas en un #
-    # declaración única; nuestra implementación cabe en una sola línea de 80 caracteres.#
+    # TODO: Implement the backward pass for batch normalization.              #
     ###########################################################################
-    # 
+    x, x_hat, mu, var, gamma, beta, eps = cache
+    N = x.shape[0]
+    dbeta  = dout.sum(axis=0)
+    dgamma = (dout * x_hat).sum(axis=0)
+    dx_hat = dout * gamma
+    # Simplified single-expression form
+    dx = (1.0 / N) / np.sqrt(var + eps) * (N * dx_hat - dx_hat.sum(0) - x_hat * (dx_hat * x_hat).sum(0))
     ###########################################################################
-    #                             FIN DE TU CÓDIGO #
+    #                             END OF YOUR CODE                            #
     ###########################################################################
-
     return dx, dgamma, dbeta
 
 
@@ -304,18 +305,17 @@ def layernorm_forward(x, gamma, beta, ln_param):
     out, cache = None, None
     eps = ln_param.get("eps", 1e-5)
     ###########################################################################
-    # TODO: Implement the training-time forward pass for layer norm.          #
-    # Normalice los datos entrantes y escale y cambie los datos normalizados #
-    #  usando gamma y beta.                                                  #
-    # SUGERENCIA: esto se puede hacer modificando ligeramente su tiempo de entrenamiento #
-    # implementación de la normalización por lotes e inserción de una línea o dos de #
-    # código bien colocado. En particular, ¿puedes pensar en alguna matriz?
-    # transformaciones que podrías realizar, que te permitirían copiar #
-    # ¿El código de norma del lote y dejarlo casi sin cambios?                      #
+    # TODO: Implement the forward pass for layer norm.                        #
+    # LayerNorm normalizes each sample across its D features (axis=1),        #
+    # unlike BatchNorm which normalizes each feature across N samples (axis=0) #
     ###########################################################################
-    # 
+    mu  = x.mean(axis=1, keepdims=True)   # (N, 1)
+    var = x.var(axis=1, keepdims=True)    # (N, 1)
+    x_hat = (x - mu) / np.sqrt(var + eps)
+    out = gamma * x_hat + beta
+    cache = (x, x_hat, mu, var, gamma, beta, eps)
     ###########################################################################
-    #                             FIN DE TU CÓDIGO #
+    #                             END OF YOUR CODE                            #
     ###########################################################################
     return out, cache
 
@@ -338,14 +338,20 @@ def layernorm_backward(dout, cache):
     dx, dgamma, dbeta = None, None, None
     ###########################################################################
     # TODO: Implement the backward pass for layer norm.                       #
-    #                                                                         #
-    # SUGERENCIA: esto se puede hacer modificando ligeramente su tiempo de entrenamiento #
-    # Implementación de la normalización por lotes. Las pistas para el pase adelantado #
-    # todavía aplica!                                                            #
+    # Same derivation as batchnorm_backward but summing over axis=1 (features)#
+    # instead of axis=0 (samples), and dividing by D instead of N.           #
     ###########################################################################
-    # 
+    x, x_hat, mu, var, gamma, beta, eps = cache
+    N, D = x.shape
+    dbeta  = dout.sum(axis=0)
+    dgamma = (dout * x_hat).sum(axis=0)
+    dx_hat = dout * gamma
+    dvar   = (dx_hat * (x - mu) * -0.5 * (var + eps)**-1.5).sum(axis=1, keepdims=True)
+    dmu    = (-dx_hat / np.sqrt(var + eps)).sum(axis=1, keepdims=True) \
+             + dvar * (-2 * (x - mu)).mean(axis=1, keepdims=True)
+    dx     = dx_hat / np.sqrt(var + eps) + dvar * 2 * (x - mu) / D + dmu / D
     ###########################################################################
-    #                             FIN DE TU CÓDIGO #
+    #                             END OF YOUR CODE                            #
     ###########################################################################
     return dx, dgamma, dbeta
 
@@ -383,19 +389,20 @@ def dropout_forward(x, dropout_param):
     if mode == "train":
         #######################################################################
         # TODO: Implement training phase forward pass for inverted dropout.   #
-        # Guarde la máscara de abandono en la variable de máscara.                        #
         #######################################################################
-        pass
+        mask = (np.random.rand(*x.shape) < p) / p
+        out  = x * mask
         #######################################################################
-        #                           FIN DE TU CÓDIGO #
+        #                           END OF YOUR CODE                          #
         #######################################################################
     elif mode == "test":
         #######################################################################
         # TODO: Implement the test phase forward pass for inverted dropout.   #
         #######################################################################
-        pass
+        out  = x
+        mask = None
         #######################################################################
-        #                            FIN DE TU CÓDIGO #
+        #                            END OF YOUR CODE                         #
         #######################################################################
 
     cache = (dropout_param, mask)
@@ -419,9 +426,9 @@ def dropout_backward(dout, cache):
         #######################################################################
         # TODO: Implement training phase backward pass for inverted dropout   #
         #######################################################################
-        pass
+        dx = dout * mask
         #######################################################################
-        #                          FIN DE TU CÓDIGO #
+        #                          END OF YOUR CODE                           #
         #######################################################################
     elif mode == "test":
         dx = dout
@@ -457,11 +464,29 @@ def conv_forward_naive(x, w, b, conv_param):
     out = None
     ###########################################################################
     # TODO: Implement the convolutional forward pass.                         #
-    # Sugerencia: puede utilizar la función np.pad para rellenar.                      #
     ###########################################################################
-    # 
+    N, C, H, W = x.shape
+    F, C, HH, WW = w.shape
+    stride = conv_param['stride']
+    pad    = conv_param['pad']
+
+    H_out = 1 + (H + 2 * pad - HH) // stride
+    W_out = 1 + (W + 2 * pad - WW) // stride
+
+    x_pad = np.pad(x, ((0,0),(0,0),(pad,pad),(pad,pad)), mode='constant')
+    out   = np.zeros((N, F, H_out, W_out))
+
+    for n in range(N):
+        for f in range(F):
+            for i in range(H_out):
+                for j in range(W_out):
+                    hs = i * stride
+                    ws = j * stride
+                    out[n, f, i, j] = (
+                        x_pad[n, :, hs:hs+HH, ws:ws+WW] * w[f]
+                    ).sum() + b[f]
     ###########################################################################
-    #                             FIN DE TU CÓDIGO #
+    #                             END OF YOUR CODE                            #
     ###########################################################################
     cache = (x, w, b, conv_param)
     return out, cache
@@ -483,9 +508,31 @@ def conv_backward_naive(dout, cache):
     ###########################################################################
     # TODO: Implement the convolutional backward pass.                        #
     ###########################################################################
-    # 
+    x, w, b, conv_param = cache
+    N, C, H, W = x.shape
+    F, C, HH, WW = w.shape
+    stride = conv_param['stride']
+    pad    = conv_param['pad']
+    H_out  = 1 + (H + 2 * pad - HH) // stride
+    W_out  = 1 + (W + 2 * pad - WW) // stride
+
+    x_pad  = np.pad(x, ((0,0),(0,0),(pad,pad),(pad,pad)), mode='constant')
+    dx_pad = np.zeros_like(x_pad)
+    dw     = np.zeros_like(w)
+    db     = dout.sum(axis=(0, 2, 3))
+
+    for n in range(N):
+        for f in range(F):
+            for i in range(H_out):
+                for j in range(W_out):
+                    hs = i * stride
+                    ws = j * stride
+                    dw[f] += x_pad[n, :, hs:hs+HH, ws:ws+WW] * dout[n, f, i, j]
+                    dx_pad[n, :, hs:hs+HH, ws:ws+WW] += w[f] * dout[n, f, i, j]
+
+    dx = dx_pad[:, :, pad:pad+H, pad:pad+W]
     ###########################################################################
-    #                             FIN DE TU CÓDIGO #
+    #                             END OF YOUR CODE                            #
     ###########################################################################
     return dx, dw, db
 
@@ -514,9 +561,23 @@ def max_pool_forward_naive(x, pool_param):
     ###########################################################################
     # TODO: Implement the max-pooling forward pass                            #
     ###########################################################################
-    # 
+    N, C, H, W = x.shape
+    ph     = pool_param['pool_height']
+    pw     = pool_param['pool_width']
+    stride = pool_param['stride']
+    H_out  = 1 + (H - ph) // stride
+    W_out  = 1 + (W - pw) // stride
+
+    out = np.zeros((N, C, H_out, W_out))
+    for n in range(N):
+        for c in range(C):
+            for i in range(H_out):
+                for j in range(W_out):
+                    hs = i * stride
+                    ws = j * stride
+                    out[n, c, i, j] = x[n, c, hs:hs+ph, ws:ws+pw].max()
     ###########################################################################
-    #                             FIN DE TU CÓDIGO #
+    #                             END OF YOUR CODE                            #
     ###########################################################################
     cache = (x, pool_param)
     return out, cache
@@ -536,9 +597,27 @@ def max_pool_backward_naive(dout, cache):
     ###########################################################################
     # TODO: Implement the max-pooling backward pass                           #
     ###########################################################################
-    # 
+    x, pool_param = cache
+    N, C, H, W = x.shape
+    ph     = pool_param['pool_height']
+    pw     = pool_param['pool_width']
+    stride = pool_param['stride']
+    H_out  = 1 + (H - ph) // stride
+    W_out  = 1 + (W - pw) // stride
+
+    dx = np.zeros_like(x)
+    for n in range(N):
+        for c in range(C):
+            for i in range(H_out):
+                for j in range(W_out):
+                    hs = i * stride
+                    ws = j * stride
+                    patch = x[n, c, hs:hs+ph, ws:ws+pw]
+                    # gradient flows only to the max element
+                    mask = (patch == patch.max())
+                    dx[n, c, hs:hs+ph, ws:ws+pw] += mask * dout[n, c, i, j]
     ###########################################################################
-    #                             FIN DE TU CÓDIGO #
+    #                             END OF YOUR CODE                            #
     ###########################################################################
     return dx
 
@@ -553,12 +632,9 @@ def spatial_batchnorm_forward(x, gamma, beta, bn_param):
     - bn_param: Dictionary with the following keys:
       - mode: 'train' or 'test'; required
       - eps: Constant for numeric stability
-      - momentum: Constant for running mean / variance. momentum=0 means that
-        old information is discarded completely at every time step, while
-        momentum=1 means that new information is never incorporated. The
-        default of momentum=0.9 should work well in most situations.
-      - running_mean: Array of shape (D,) giving running mean of features
-      - running_var Array of shape (D,) giving running variance of features
+      - momentum: Constant for running mean / variance.
+      - running_mean: Array of shape (C,) giving running mean of features
+      - running_var Array of shape (C,) giving running variance of features
 
     Returns a tuple of:
     - out: Output data, of shape (N, C, H, W)
@@ -568,14 +644,14 @@ def spatial_batchnorm_forward(x, gamma, beta, bn_param):
 
     ###########################################################################
     # TODO: Implement the forward pass for spatial batch normalization.       #
-    #                                                                         #
-    # SUGERENCIA: Puede implementar la normalización espacial por lotes llamando al comando #
-    # versión básica de la normalización por lotes que implementó anteriormente.           #
-    # Su implementación debería ser muy breve; el nuestro tiene menos de cinco líneas. #
+    # Reshape (N,C,H,W) -> (N*H*W, C), call batchnorm_forward, reshape back. #
     ###########################################################################
-    # 
+    N, C, H, W = x.shape
+    x_flat   = x.transpose(0, 2, 3, 1).reshape(-1, C)
+    out_flat, cache = batchnorm_forward(x_flat, gamma, beta, bn_param)
+    out = out_flat.reshape(N, H, W, C).transpose(0, 3, 1, 2)
     ###########################################################################
-    #                             FIN DE TU CÓDIGO #
+    #                             END OF YOUR CODE                            #
     ###########################################################################
 
     return out, cache
@@ -597,14 +673,13 @@ def spatial_batchnorm_backward(dout, cache):
 
     ###########################################################################
     # TODO: Implement the backward pass for spatial batch normalization.      #
-    #                                                                         #
-    # SUGERENCIA: Puede implementar la normalización espacial por lotes llamando al comando #
-    # versión básica de la normalización por lotes que implementó anteriormente.           #
-    # Su implementación debería ser muy breve; el nuestro tiene menos de cinco líneas. #
     ###########################################################################
-    # 
+    N, C, H, W = dout.shape
+    dout_flat       = dout.transpose(0, 2, 3, 1).reshape(-1, C)
+    dx_flat, dgamma, dbeta = batchnorm_backward(dout_flat, cache)
+    dx = dx_flat.reshape(N, H, W, C).transpose(0, 3, 1, 2)
     ###########################################################################
-    #                             FIN DE TU CÓDIGO #
+    #                             END OF YOUR CODE                            #
     ###########################################################################
 
     return dx, dgamma, dbeta
@@ -612,7 +687,7 @@ def spatial_batchnorm_backward(dout, cache):
 
 def spatial_groupnorm_forward(x, gamma, beta, G, gn_param):
     """Computes the forward pass for spatial group normalization.
-    
+
     In contrast to layer normalization, group normalization splits each entry in the data into G
     contiguous pieces, which it then normalizes independently. Per-feature shifting and scaling
     are then applied to the data, in a manner identical to that of batch normalization and layer
@@ -622,7 +697,7 @@ def spatial_groupnorm_forward(x, gamma, beta, G, gn_param):
     - x: Input data of shape (N, C, H, W)
     - gamma: Scale parameter, of shape (1, C, 1, 1)
     - beta: Shift parameter, of shape (1, C, 1, 1)
-    - G: Integer mumber of groups to split into, should be a divisor of C
+    - G: Integer number of groups to split into, should be a divisor of C
     - gn_param: Dictionary with the following keys:
       - eps: Constant for numeric stability
 
@@ -634,14 +709,22 @@ def spatial_groupnorm_forward(x, gamma, beta, G, gn_param):
     eps = gn_param.get("eps", 1e-5)
     ###########################################################################
     # TODO: Implement the forward pass for spatial group normalization.       #
-    # Esto será extremadamente similar a la implementación de la norma de capa.        #
-    # En particular, piensa en cómo podrías transformar la matriz para que #
-    # la mayor parte del código es similar a la normalización por lotes en tiempo de tren.
-    # y normalización de capas!                                                #
+    # Reshape x to (N, G, C//G*H*W), normalize each group independently,     #
+    # then scale and shift with gamma/beta.                                   #
     ###########################################################################
-    # 
+    N, C, H, W = x.shape
+    D = C // G * H * W                              # elements per group
+
+    x_g = x.reshape(N, G, -1)                      # (N, G, D)
+    mu  = x_g.mean(axis=2, keepdims=True)           # (N, G, 1)
+    var = x_g.var(axis=2, keepdims=True)            # (N, G, 1)
+    x_hat_g = (x_g - mu) / np.sqrt(var + eps)      # (N, G, D)
+    x_hat   = x_hat_g.reshape(N, C, H, W)
+
+    out = gamma * x_hat + beta
+    cache = (x, x_hat, mu, var, gamma, beta, eps, G)
     ###########################################################################
-    #                             FIN DE TU CÓDIGO #
+    #                             END OF YOUR CODE                            #
     ###########################################################################
     return out, cache
 
@@ -662,10 +745,23 @@ def spatial_groupnorm_backward(dout, cache):
 
     ###########################################################################
     # TODO: Implement the backward pass for spatial group normalization.      #
-    # Esto será extremadamente similar a la implementación de la norma de capa.        #
     ###########################################################################
-    # 
+    x, x_hat, mu, var, gamma, beta, eps, G = cache
+    N, C, H, W = x.shape
+    D = C // G * H * W                              # elements per group
+
+    dbeta  = dout.sum(axis=(0, 2, 3), keepdims=True)
+    dgamma = (dout * x_hat).sum(axis=(0, 2, 3), keepdims=True)
+
+    dx_hat   = (dout * gamma).reshape(N, G, -1)     # (N, G, D)
+    x_g      = x.reshape(N, G, -1)
+
+    dvar = (dx_hat * (x_g - mu) * -0.5 * (var + eps)**-1.5).sum(axis=2, keepdims=True)
+    dmu  = (-dx_hat / np.sqrt(var + eps)).sum(axis=2, keepdims=True) \
+           + dvar * (-2 * (x_g - mu)).mean(axis=2, keepdims=True)
+    dx   = dx_hat / np.sqrt(var + eps) + dvar * 2 * (x_g - mu) / D + dmu / D
+    dx   = dx.reshape(N, C, H, W)
     ###########################################################################
-    #                             FIN DE TU CÓDIGO #
+    #                             END OF YOUR CODE                            #
     ###########################################################################
     return dx, dgamma, dbeta
