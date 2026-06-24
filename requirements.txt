@@ -1,0 +1,10 @@
+numpy
+scipy
+matplotlib
+Pillow
+imageio
+h5py
+Cython
+setuptools
+jupyterlab
+ipykernel

@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.pyo
+*.so
+*.c
+build/
+cs231n/datasets/
+cs231n/saved/
+.ipynb_checkpoints/
+*.orig.*
+*.orig/
